@@ -80,15 +80,16 @@ export const CreditCards = () => {
   const cardStats = useMemo(() => buildCardStats(cards), [cards]);
   const statsOf = (id) => cardStats.find(cs => cs.cardId === id);
 
-  // Tarjetas con algo pendiente de pago en su ciclo activo.
-  const cardsConDeuda = useMemo(() => cards.filter(c => (statsOf(c.id)?.cardOblMes ?? 0) > 0), [cards, cardStats]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Tarjetas con un corte YA CERRADO pendiente de pago. Un ciclo que aún no
+  // cierra (p. ej. ya pagaste el extracto anterior) no cuenta como deuda del mes.
+  const cardsConDeuda = useMemo(() => cards.filter(c => (statsOf(c.id)?.porPagar ?? 0) > 0), [cards, cardStats]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const totalOblMes = useMemo(() => cardStats.reduce((s, cs) => s + cs.cardOblMes, 0), [cardStats]);
+  const totalOblMes = useMemo(() => cardStats.reduce((s, cs) => s + cs.porPagar, 0), [cardStats]);
 
   // Próximo vencimiento entre las tarjetas con deuda activa.
   const proximoVenc = useMemo(() => {
     const conPago = cardStats
-      .filter(cs => cs.activeSlot !== null)
+      .filter(cs => cs.porPagar > 0)
       .map(cs => ({ card: cards.find(c => c.id === cs.cardId), date: cs.nextPago, dias: cs.dPago }))
       .sort((a, b) => a.dias - b.dias);
     return conPago[0] ?? null;
@@ -101,7 +102,7 @@ export const CreditCards = () => {
     const base = filterDeuda ? cardsConDeuda : cards;
     return [...base].sort((a, b) => {
       const sa = statsOf(a.id), sb = statsOf(b.id);
-      const oa = sa?.cardOblMes > 0 ? 1 : 0, ob = sb?.cardOblMes > 0 ? 1 : 0;
+      const oa = sa?.porPagar > 0 ? 1 : 0, ob = sb?.porPagar > 0 ? 1 : 0;
       if (oa !== ob) return ob - oa;
       if (sa && sb) return sa.dPago - sb.dPago;
       return 0;
@@ -115,8 +116,9 @@ export const CreditCards = () => {
     const usado = total - parseFloat(card.cupoDisponible ?? total);
     const usagePct = total ? Math.min((usado / total) * 100, 100) : 0;
     const st = statsOf(card.id);
-    const obl = st?.cardOblMes ?? 0;
-    return { usagePct, st, obl, nPend: pendingOf(card.id), nCompras: st?.activePurchases?.length ?? 0 };
+    const obl = st?.porPagar ?? 0;                                   // corte cerrado: a pagar ahora
+    const enCurso = obl === 0 ? (st?.cardOblMes ?? 0) : 0;            // acumulado del corte que aún no cierra
+    return { usagePct, st, obl, enCurso, nPend: pendingOf(card.id), nCompras: st?.activePurchases?.length ?? 0 };
   };
 
   const header = (
@@ -232,11 +234,11 @@ export const CreditCards = () => {
           <>
             <table className="cc-table desktop-table">
               <thead>
-                <tr><th>Tarjeta</th><th>Próximo pago</th><th>Cupo usado</th><th style={{ textAlign: 'right' }}>Disponible</th><th style={{ textAlign: 'right' }}>Por pagar este mes</th><th aria-label="Abrir" /></tr>
+                <tr><th>Tarjeta</th><th>Próximo pago</th><th>Cupo usado</th><th style={{ textAlign: 'right' }}>Disponible</th><th style={{ textAlign: 'right' }}>A pagar</th><th aria-label="Abrir" /></tr>
               </thead>
               <tbody>
                 {displayCards.map(card => {
-                  const { usagePct, st, obl, nPend, nCompras } = rowData(card);
+                  const { usagePct, st, obl, enCurso, nPend, nCompras } = rowData(card);
                   const [tone, label] = dueBadge(st?.dPago ?? 99);
                   const statusLabel = STATUS_LABEL[card.status];
                   return (
@@ -267,7 +269,7 @@ export const CreditCards = () => {
                         ) : (
                           <>
                             <span className="badge badge-success">Al día</span>
-                            <span className="cell-sub">Corte día {card.fechaCorte}</span>
+                            <span className="cell-sub">{enCurso > 0 && st?.nextPago ? `Siguiente pago ${fmtShort(st.nextPago)}` : `Corte día ${card.fechaCorte}`}</span>
                           </>
                         )}
                       </td>
@@ -282,7 +284,9 @@ export const CreditCards = () => {
                         <span className="cell-sub">de {fmt(card.cupoTotal)}</span>
                       </td>
                       <td className="n" style={{ textAlign: 'right' }}>
-                        {obl > 0 ? <b style={{ fontSize: 16 }}>{fmt(obl)}</b> : <span className="text-muted">Sin deuda activa</span>}
+                        {obl > 0 ? <b style={{ fontSize: 16 }}>{fmt(obl)}</b>
+                          : enCurso > 0 ? <><span className="text-secondary">{fmt(enCurso)}</span><span className="cell-sub">corte en curso · cierra {fmtShort(st.cierre)}</span></>
+                          : <span className="text-muted">Sin deuda activa</span>}
                       </td>
                       <td style={{ width: 48 }}><RowMenuButton actions={acciones(card, { obl, nPend })} label={`Acciones de ${card.nombre}`} /></td>
                     </tr>
@@ -294,7 +298,7 @@ export const CreditCards = () => {
 
             <div className="mobile-list row-list">
               {displayCards.map(card => {
-                const { usagePct, st, obl, nPend } = rowData(card);
+                const { usagePct, st, obl, enCurso, nPend } = rowData(card);
                 const [tone, label] = dueBadge(st?.dPago ?? 99);
                 return (
                   <RowMenu key={card.id} actions={acciones(card, { obl, nPend })}>
@@ -311,7 +315,10 @@ export const CreditCards = () => {
                             <b className="n" style={{ fontSize: 15 }}>{fmt(obl)}</b>
                             <span className={`cell-sub ${tone ? `tone-${tone}` : ''}`}>{label}</span>
                           </>
-                        ) : <span className="badge badge-success">Al día</span>}
+                        ) : <>
+                          <span className="badge badge-success">Al día</span>
+                          {enCurso > 0 && <span className="cell-sub n">{fmt(enCurso)} en curso</span>}
+                        </>}
                       </div>
                     </div>
                     <div className="progress-track" style={{ height: 4, margin: '10px 0 8px' }}>

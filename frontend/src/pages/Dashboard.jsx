@@ -522,21 +522,23 @@ export const Dashboard = () => {
                 const total = parseFloat(c.cupoTotal) || 0;
                 const used = total ? Math.min(100, Math.max(0, ((total - parseFloat(c.cupoDisponible)) / total) * 100)) : 0;
                 return (
-                  <RowMenu key={cs.cardId} actions={accionesTarjeta(c, { navigate, porPagar: cs.cardOblMes, pendientes: pendientesDe(cs.cardId) })}>
+                  <RowMenu key={cs.cardId} actions={accionesTarjeta(c, { navigate, porPagar: cs.porPagar, pendientes: pendientesDe(cs.cardId) })}>
                   <Link to={`/credit-cards/${cs.cardId}`} className="dash-card-row">
                     <div className="row-between">
                       <span className="row" style={{ gap: 10, minWidth: 0 }}>
                         <span className="card-chip" style={{ background: getCardColor(c.color) }} />
                         <span className="truncate"><b>{c.nombre}</b> <span className="text-secondary">· {c.entidad}</span></span>
                       </span>
-                      {cs.cardOblMes > 0 ? <b className="n">{fmt(cs.cardOblMes)}</b> : <span className="text-success text-sm" style={{ fontWeight: 600 }}>Al día</span>}
+                      {cs.porPagar > 0 ? <b className="n">{fmt(cs.porPagar)}</b>
+                        : cs.cardOblMes > 0 ? <span className="n text-secondary">{fmt(cs.cardOblMes)}</span>
+                        : <span className="text-success text-sm" style={{ fontWeight: 600 }}>Al día</span>}
                     </div>
                     <div className="progress-track" style={{ margin: '10px 0 8px' }}>
                       <div className="progress-fill" style={{ transform: `scaleX(${used / 100})`, background: 'var(--cat-1)' }} />
                     </div>
                     <div className="row-between text-sm text-secondary">
                       <span className="n">Cupo usado {Math.round(used)} % · disponible {fmt(c.cupoDisponible)}</span>
-                      {cs.cardOblMes > 0 && <span>pago del corte</span>}
+                      {cs.porPagar > 0 ? <span>pago del corte</span> : cs.cardOblMes > 0 && cs.cierre && <span>corte en curso · cierra {cs.cierre.getDate()} {cs.cierre.toLocaleDateString('es-CO', { month: 'short' }).replace('.', '')}</span>}
                     </div>
                   </Link>
                   </RowMenu>

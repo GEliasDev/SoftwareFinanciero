@@ -260,6 +260,7 @@ export const buildCardStats = (cards = []) =>
         cardId: c.id, nombre: c.nombre, entidad: c.entidad,
         cardOblMes: 0, nextPago: null, dPago: 999,
         activePurchases: [], activeSlot: null, tieneDeuda: false,
+        porPagar: 0, cierre: null,
       };
     }
 
@@ -277,10 +278,18 @@ export const buildCardStats = (cards = []) =>
     const nextPago = new Date(payYear, payMonth, _effectiveDayInMonth(c.fechaPago, payYear, payMonth));
     const dPago = _daysUntil(nextPago);
 
+    // Corte ya cerrado → es lo que hay que pagar ahora. Si el ciclo activo aún
+    // no cierra (p. ej. ya se pagó el extracto anterior), no hay nada vencido:
+    // `cardOblMes` es lo que se va acumulando para el próximo extracto.
+    const porPagar = activeSlot.isPast ? cardOblMes : 0;
+    const cierre = new Date(activeSlot.date.getFullYear(), activeSlot.date.getMonth(),
+      _effectiveDayInMonth(c.fechaCorte, activeSlot.date.getFullYear(), activeSlot.date.getMonth()));
+
     return {
       cardId: c.id, nombre: c.nombre, entidad: c.entidad,
       cardOblMes, nextPago, dPago,
       activePurchases, activeSlot,
       tieneDeuda: activeSlot.isPast && cardOblMes > 0,
+      porPagar, cierre,
     };
   });

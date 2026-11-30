@@ -191,6 +191,22 @@ describe('buildCardStats — fuente única de Inicio y Tarjetas', () => {
     expect(stats.entidad).toBe('Rappi');
   });
 
+  // Regresión 2026-11-30: con el extracto anterior pagado, el ciclo en curso salía
+  // como "Por pagar este mes" aunque su corte aún no cerraba.
+  it('ciclo en curso: nada por pagar ahora y fecha de cierre del corte', () => {
+    const [stats] = buildCardStats([card]);
+    expect(stats.porPagar).toBe(0);
+    expect(stats.cierre.getMonth()).toBe(8);   // septiembre
+    expect(stats.cierre.getDate()).toBe(15);
+  });
+
+  it('corte cerrado sin pagar: porPagar es la obligación del ciclo', () => {
+    vi.setSystemTime(new Date(2026, 8, 20)); // 20-sep: el corte del 15-sep ya cerró
+    const [stats] = buildCardStats([card]);
+    expect(stats.porPagar).toBe(50000);
+    expect(stats.tieneDeuda).toBe(true);
+  });
+
   it('la fecha de pago del ciclo activo respeta el día de pago (corte 15-sep → pago 5-oct)', () => {
     const [stats] = buildCardStats([card]);
     expect(stats.nextPago.getFullYear()).toBe(2026);
